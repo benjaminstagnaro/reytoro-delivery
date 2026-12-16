@@ -310,6 +310,8 @@ function onOpen() {
     .addSeparator()
     .addItem('Ver todos (quitar filtro)', 'verTodos');
   ui.createMenu('Rey Toro')
+    .addItem('🔤 Ordenar productos de la A a la Z', 'ordenarProductos')
+    .addSeparator()
     .addItem('🗑️ Eliminar pedidos entregados', 'eliminarEntregados')
     .addSeparator()
     .addSubMenu(ver)
@@ -814,6 +816,34 @@ const ESTILO_IMPRESION_ = [
   '.sumas .grande { font-size: 17px; border-top: 1.5px solid #111; margin-top: 3px; padding-top: 4px; }',
   '.notas { margin-top: 8px; border-top: 1px dashed #999; padding-top: 4px; height: 26px; font-size: 11px; color: #555; break-inside: avoid; }'
 ].join('\n');
+
+// Menú "Ordenar productos": deja la hoja Productos agrupada por categoría (en el orden de Configuración)
+// y, dentro de cada una, de la A a la Z. Las filas vacías quedan al final. Mueve la fila completa, con sus colores.
+function ordenarProductos() {
+  const hoja = hoja_(HOJA_PRODUCTOS);
+  const n = hoja ? hoja.getLastRow() : 0;
+  if (n < 3) return avisar_('No hay productos que ordenar.');
+  const cats = obtenerConfig_().categorias;
+  const ultCol = hoja.getLastColumn();
+  const aux = ultCol + 1; // 3 columnas de ayuda, al lado de todo lo que ya existe; se borran al terminar
+  if (hoja.getMaxColumns() < aux + 2) hoja.insertColumnsAfter(hoja.getMaxColumns(), aux + 2 - hoja.getMaxColumns());
+  const valores = hoja.getRange(2, 1, n - 1, 2).getValues();
+  const claves = valores.map(function (f, i) {
+    const nombre = String(f[1]).trim();
+    const orden = nombre ? categoriaOficial_(f[0], cats).orden : 99999;
+    const texto = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ');
+    return [orden, texto, i];
+  });
+  const ayuda = hoja.getRange(2, aux, n - 1, 3);
+  try {
+    ayuda.setNumberFormat('@').setValues(claves.map(function (c) { return [String(c[0]).padStart(6, '0'), c[1], String(c[2]).padStart(6, '0')]; }));
+    hoja.getRange(2, 1, n - 1, aux + 2).sort([{ column: aux, ascending: true }, { column: aux + 1, ascending: true }, { column: aux + 2, ascending: true }]);
+  } finally {
+    hoja.getRange(1, aux, hoja.getMaxRows(), 3).clear();
+  }
+  SpreadsheetApp.flush();
+  avisar_('Listo: los productos quedaron ordenados de la A a la Z dentro de cada categoría. La página y la app ya los muestran así.');
+}
 
 // Anota la fecha cuando se cambia un precio en "Productos".
 function onEdit(e) {
